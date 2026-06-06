@@ -1,0 +1,536 @@
+import { useState, useEffect, useRef } from "react";
+
+// ── Palette & shared styles ──────────────────────────────────────────────────
+const C = {
+  bg: "#0a0f1e",
+  card: "#111827",
+  cardHover: "#1a2540",
+  primary: "#f97316",
+  primaryDim: "#7c3a0e",
+  accent: "#38bdf8",
+  accentDim: "#0c4a6e",
+  green: "#22c55e",
+  purple: "#a855f7",
+  text: "#f1f5f9",
+  muted: "#64748b",
+  border: "#1e293b",
+};
+
+// ── Dummy data ───────────────────────────────────────────────────────────────
+const QUIZ_BANK = [
+  { id: 1, subject: "Assamese", q: "অসমীয়া সাহিত্যৰ আদিকবি কোন?", opts: ["শংকৰদেৱ", "মাধৱদেৱ", "হেম বৰুৱা", "লক্ষ্মীনাথ বেজবৰুৱা"], ans: 0 },
+  { id: 2, subject: "Science", q: "পানীৰ ৰাসায়নিক সূত্ৰ কি?", opts: ["H₂O", "CO₂", "O₂", "NaCl"], ans: 0 },
+  { id: 3, subject: "Math", q: "১ থেকে ১০ লৈ সংখ্যাবোৰৰ যোগফল কিমান?", opts: ["৫০", "৫৫", "৬০", "৪৫"], ans: 1 },
+  { id: 4, subject: "Science", q: "আলোৰ গতিবেগ কিমান?", opts: ["3×10⁸ m/s", "3×10⁶ m/s", "3×10⁴ m/s", "3×10¹⁰ m/s"], ans: 0 },
+  { id: 5, subject: "Assamese", q: "'বুৰঞ্জী' শব্দৰ অৰ্থ কি?", opts: ["ইতিহাস", "ভূগোল", "গণিত", "বিজ্ঞান"], ans: 0 },
+  { id: 6, subject: "Math", q: "π (পাই) ৰ আনুমানিক মান কিমান?", opts: ["3.14", "2.71", "1.61", "4.13"], ans: 0 },
+];
+
+const NOTES = [
+  { id: 1, title: "HS 2nd Year Assamese – প্ৰশস্তি", subject: "Assamese", pages: 12, desc: "ৰঘুনাথ চৌধাৰীৰ কবিতা আৰু ব্যাখ্যা" },
+  { id: 2, title: "Class 11 Physics – Newton's Laws", subject: "Science", pages: 20, desc: "গতিৰ সূত্ৰ, উদাহৰণ আৰু MCQ" },
+  { id: 3, title: "SEBA Class 10 Math – Algebra", subject: "Math", pages: 18, desc: "বীজগণিতৰ সম্পূৰ্ণ নোটছ" },
+  { id: 4, title: "AHSEC HS Routine & Tips", subject: "General", pages: 5, desc: "পৰীক্ষাৰ সময়সূচী আৰু পৰামৰ্শ" },
+];
+
+const VIDEOS = [
+  { id: 1, title: "অসমীয়া ব্যাকৰণ – সম্পূৰ্ণ গাইড", subject: "Assamese", duration: "45:20", views: "12K", thumb: "📚" },
+  { id: 2, title: "Physics Chapter 1 – সম্পূৰ্ণ আলোচনা", subject: "Science", duration: "1:02:10", views: "8.5K", thumb: "🔬" },
+  { id: 3, title: "Math MCQ Blitz – AHSEC 2024", subject: "Math", duration: "38:45", views: "15K", thumb: "🧮" },
+  { id: 4, title: "English Grammar Crash Course", subject: "English", duration: "52:00", views: "9K", thumb: "✍️" },
+];
+
+const LIVE_CLASSES = [
+  { id: 1, title: "HS 2nd Year Chemistry – Organic", time: "আজি ৰাতিপুৱা ১০:০০", price: "FREE", status: "live" },
+  { id: 2, title: "Class 10 Math Final Revision", time: "আজি আবেলি ৩:০০", price: "₹99", status: "upcoming" },
+  { id: 3, title: "AHSEC Full Mock Test", time: "কাইলৈ ৰাতিপুৱা ৯:০০", price: "₹149", status: "upcoming" },
+];
+
+const LEADERBOARD = [
+  { rank: 1, name: "Priya Kalita", points: 2840, avatar: "P", badge: "🥇" },
+  { rank: 2, name: "Raju Borah", points: 2610, avatar: "R", badge: "🥈" },
+  { rank: 3, name: "Mitu Deka", points: 2390, avatar: "M", badge: "🥉" },
+  { rank: 4, name: "Ankur Das", points: 2100, avatar: "A", badge: "⭐" },
+  { rank: 5, name: "Sima Nath", points: 1980, avatar: "S", badge: "⭐" },
+  { rank: 6, name: "Biju Hazarika", points: 1750, avatar: "B", badge: "⭐" },
+];
+
+// ── AI Chatbot ───────────────────────────────────────────────────────────────
+function AIChatbot() {
+  const [msgs, setMsgs] = useState([
+    { role: "assistant", text: "নমস্কাৰ! 🙏 মই Details Axomi AI Assistant। আপুনি যিকোনো শৈক্ষিক প্ৰশ্ন সোধক — Assamese, Math, Science, English যিকোনো বিষয়ত সহায় কৰিম!" }
+  ]);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const endRef = useRef(null);
+
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs]);
+
+  async function send() {
+    if (!input.trim() || loading) return;
+    const userMsg = input.trim();
+    setInput("");
+    setMsgs(m => [...m, { role: "user", text: userMsg }]);
+    setLoading(true);
+    try {
+      const res = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "claude-sonnet-4-20250514",
+          max_tokens: 1000,
+          system: "তুমি Details Axomi ৰ AI শিক্ষা সহায়ক। তুমি অসমীয়া ভাষাত উত্তৰ দিবা। তুমি SEBA, AHSEC পাঠ্যক্ৰমৰ বিষয়ত বিশেষজ্ঞ। সহজ, চমু আৰু স্পষ্ট উত্তৰ দিবা। যদি গণিত থাকে, পদক্ষেপে পদক্ষেপে বুজাবা।",
+          messages: [{ role: "user", content: userMsg }]
+        })
+      });
+      const data = await res.json();
+      const reply = data.content?.[0]?.text || "দুঃখিত, উত্তৰ দিব পৰা নগ'ল।";
+      setMsgs(m => [...m, { role: "assistant", text: reply }]);
+    } catch {
+      setMsgs(m => [...m, { role: "assistant", text: "সংযোগত সমস্যা হ'ল। পুনৰ চেষ্টা কৰক।" }]);
+    }
+    setLoading(false);
+  }
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+      <div style={{ flex: 1, overflowY: "auto", padding: "16px", display: "flex", flexDirection: "column", gap: 12 }}>
+        {msgs.map((m, i) => (
+          <div key={i} style={{ display: "flex", justifyContent: m.role === "user" ? "flex-end" : "flex-start" }}>
+            {m.role === "assistant" && (
+              <div style={{ width: 32, height: 32, borderRadius: "50%", background: `linear-gradient(135deg, ${C.primary}, ${C.accent})`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16, marginRight: 8, flexShrink: 0 }}>🤖</div>
+            )}
+            <div style={{
+              maxWidth: "80%", padding: "10px 14px", borderRadius: m.role === "user" ? "18px 18px 4px 18px" : "18px 18px 18px 4px",
+              background: m.role === "user" ? `linear-gradient(135deg, ${C.primary}, #ea580c)` : C.card,
+              border: m.role === "assistant" ? `1px solid ${C.border}` : "none",
+              color: C.text, fontSize: 14, lineHeight: 1.6, whiteSpace: "pre-wrap"
+            }}>{m.text}</div>
+          </div>
+        ))}
+        {loading && (
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <div style={{ width: 32, height: 32, borderRadius: "50%", background: `linear-gradient(135deg, ${C.primary}, ${C.accent})`, display: "flex", alignItems: "center", justifyContent: "center" }}>🤖</div>
+            <div style={{ padding: "10px 14px", background: C.card, borderRadius: "18px 18px 18px 4px", border: `1px solid ${C.border}` }}>
+              <span style={{ display: "inline-flex", gap: 4 }}>
+                {[0,1,2].map(i => <span key={i} style={{ width: 7, height: 7, borderRadius: "50%", background: C.muted, animation: `bounce 1.2s ${i*0.2}s infinite` }} />)}
+              </span>
+            </div>
+          </div>
+        )}
+        <div ref={endRef} />
+      </div>
+      <div style={{ padding: "12px 16px", borderTop: `1px solid ${C.border}`, display: "flex", gap: 8 }}>
+        <input
+          value={input} onChange={e => setInput(e.target.value)}
+          onKeyDown={e => e.key === "Enter" && send()}
+          placeholder="প্ৰশ্ন সোধক... (যেনে: Newton's 2nd law কি?)"
+          style={{ flex: 1, padding: "10px 14px", borderRadius: 24, background: C.card, border: `1px solid ${C.border}`, color: C.text, fontSize: 14, outline: "none" }}
+        />
+        <button onClick={send} disabled={loading || !input.trim()}
+          style={{ width: 42, height: 42, borderRadius: "50%", background: input.trim() ? `linear-gradient(135deg, ${C.primary}, #ea580c)` : C.border, border: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>
+          ➤
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ── Quiz Engine ──────────────────────────────────────────────────────────────
+function QuizSection() {
+  const [started, setStarted] = useState(false);
+  const [qIdx, setQIdx] = useState(0);
+  const [selected, setSelected] = useState(null);
+  const [score, setScore] = useState(0);
+  const [finished, setFinished] = useState(false);
+  const [filter, setFilter] = useState("All");
+  const subjects = ["All", "Assamese", "Science", "Math"];
+  const questions = filter === "All" ? QUIZ_BANK : QUIZ_BANK.filter(q => q.subject === filter);
+  const q = questions[qIdx];
+
+  function choose(i) {
+    if (selected !== null) return;
+    setSelected(i);
+    if (i === q.ans) setScore(s => s + 1);
+  }
+  function next() {
+    if (qIdx + 1 >= questions.length) { setFinished(true); return; }
+    setQIdx(q => q + 1); setSelected(null);
+  }
+  function restart() { setQIdx(0); setScore(0); setSelected(null); setFinished(false); setStarted(false); }
+
+  if (!started) return (
+    <div style={{ padding: 20 }}>
+      <h2 style={{ color: C.primary, marginBottom: 16, fontSize: 20 }}>📝 MCQ Quiz Practice</h2>
+      <p style={{ color: C.muted, marginBottom: 20, fontSize: 14 }}>বিষয় বাছক আৰু Quiz আৰম্ভ কৰক</p>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 24 }}>
+        {subjects.map(s => (
+          <button key={s} onClick={() => setFilter(s)} style={{ padding: "8px 18px", borderRadius: 20, border: `2px solid ${filter === s ? C.primary : C.border}`, background: filter === s ? C.primary : "transparent", color: filter === s ? "#fff" : C.muted, cursor: "pointer", fontSize: 13, fontWeight: 600, transition: "all .2s" }}>{s}</button>
+        ))}
+      </div>
+      <div style={{ background: C.card, borderRadius: 16, padding: 20, border: `1px solid ${C.border}`, marginBottom: 20 }}>
+        <div style={{ fontSize: 13, color: C.muted }}>মুঠ প্ৰশ্ন: <span style={{ color: C.text, fontWeight: 700 }}>{questions.length}টা</span></div>
+        <div style={{ fontSize: 13, color: C.muted, marginTop: 4 }}>সময়: নিজৰ গতিত</div>
+      </div>
+      <button onClick={() => setStarted(true)} style={{ width: "100%", padding: "14px", borderRadius: 14, background: `linear-gradient(135deg, ${C.primary}, #ea580c)`, border: "none", color: "#fff", fontSize: 16, fontWeight: 700, cursor: "pointer" }}>Quiz আৰম্ভ কৰক 🚀</button>
+    </div>
+  );
+
+  if (finished) return (
+    <div style={{ padding: 20, textAlign: "center" }}>
+      <div style={{ fontSize: 60, marginBottom: 16 }}>{score >= questions.length * 0.7 ? "🎉" : "📖"}</div>
+      <h2 style={{ color: C.text, fontSize: 24, marginBottom: 8 }}>Quiz শেষ!</h2>
+      <div style={{ fontSize: 48, fontWeight: 900, color: score >= questions.length * 0.7 ? C.green : C.primary, marginBottom: 8 }}>{score}/{questions.length}</div>
+      <p style={{ color: C.muted, marginBottom: 24 }}>{score >= questions.length * 0.7 ? "অসাধাৰণ! তুমি দুৰ্দান্ত কৰিলা!" : "অধিক অভ্যাস কৰা, তুমি পাৰিবা!"}</p>
+      <button onClick={restart} style={{ padding: "12px 32px", borderRadius: 12, background: C.primary, border: "none", color: "#fff", fontSize: 15, fontWeight: 700, cursor: "pointer" }}>পুনৰ খেলক</button>
+    </div>
+  );
+
+  return (
+    <div style={{ padding: 20 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16 }}>
+        <span style={{ color: C.muted, fontSize: 13 }}>প্ৰশ্ন {qIdx + 1}/{questions.length}</span>
+        <span style={{ color: C.green, fontSize: 13, fontWeight: 700 }}>স্কোৰ: {score}</span>
+      </div>
+      <div style={{ height: 4, background: C.border, borderRadius: 2, marginBottom: 20 }}>
+        <div style={{ height: "100%", width: `${((qIdx + 1) / questions.length) * 100}%`, background: C.primary, borderRadius: 2, transition: "width .3s" }} />
+      </div>
+      <div style={{ background: C.card, borderRadius: 16, padding: 20, border: `1px solid ${C.border}`, marginBottom: 20 }}>
+        <span style={{ fontSize: 11, color: C.accent, fontWeight: 700, textTransform: "uppercase" }}>{q.subject}</span>
+        <p style={{ color: C.text, fontSize: 16, fontWeight: 600, marginTop: 8, lineHeight: 1.5 }}>{q.q}</p>
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 20 }}>
+        {q.opts.map((opt, i) => {
+          let bg = C.card, border = C.border, color = C.text;
+          if (selected !== null) {
+            if (i === q.ans) { bg = "#14532d"; border = C.green; color = C.green; }
+            else if (i === selected) { bg = "#450a0a"; border = "#ef4444"; color = "#ef4444"; }
+          }
+          return (
+            <button key={i} onClick={() => choose(i)} style={{ padding: "14px 16px", borderRadius: 12, background: bg, border: `2px solid ${border}`, color, fontSize: 15, textAlign: "left", cursor: selected ? "default" : "pointer", transition: "all .2s" }}>
+              <span style={{ marginRight: 10, fontWeight: 700 }}>{["A", "B", "C", "D"][i]}.</span>{opt}
+            </button>
+          );
+        })}
+      </div>
+      {selected !== null && (
+        <button onClick={next} style={{ width: "100%", padding: 14, borderRadius: 12, background: `linear-gradient(135deg, ${C.primary}, #ea580c)`, border: "none", color: "#fff", fontSize: 15, fontWeight: 700, cursor: "pointer" }}>
+          {qIdx + 1 >= questions.length ? "ফলাফল চাওক" : "পৰৱৰ্তী প্ৰশ্ন →"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ── Progress Tracker ─────────────────────────────────────────────────────────
+function ProgressSection() {
+  const stats = [
+    { label: "মুঠ Quiz দিয়া", value: 24, max: 50, color: C.primary, icon: "📝" },
+    { label: "Notes পঢ়া", value: 7, max: 20, color: C.accent, icon: "📄" },
+    { label: "Video চোৱা", value: 15, max: 30, color: C.purple, icon: "🎬" },
+    { label: "Streak (দিন)", value: 7, max: 30, color: C.green, icon: "🔥" },
+  ];
+  const subjects = [
+    { name: "Assamese", pct: 78, color: C.primary },
+    { name: "Science", pct: 65, color: C.accent },
+    { name: "Math", pct: 52, color: C.purple },
+    { name: "English", pct: 40, color: C.green },
+  ];
+  return (
+    <div style={{ padding: 20 }}>
+      <h2 style={{ color: C.primary, fontSize: 20, marginBottom: 20 }}>📊 তোমাৰ অগ্ৰগতি</h2>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 24 }}>
+        {stats.map(s => (
+          <div key={s.label} style={{ background: C.card, borderRadius: 14, padding: 16, border: `1px solid ${C.border}` }}>
+            <div style={{ fontSize: 24, marginBottom: 8 }}>{s.icon}</div>
+            <div style={{ fontSize: 22, fontWeight: 900, color: s.color }}>{s.value}</div>
+            <div style={{ fontSize: 11, color: C.muted, marginBottom: 8 }}>{s.label}</div>
+            <div style={{ height: 4, background: C.border, borderRadius: 2 }}>
+              <div style={{ height: "100%", width: `${(s.value / s.max) * 100}%`, background: s.color, borderRadius: 2 }} />
+            </div>
+          </div>
+        ))}
+      </div>
+      <h3 style={{ color: C.text, fontSize: 16, marginBottom: 14 }}>বিষয় অনুযায়ী দক্ষতা</h3>
+      <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        {subjects.map(s => (
+          <div key={s.name}>
+            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
+              <span style={{ color: C.text, fontSize: 14 }}>{s.name}</span>
+              <span style={{ color: s.color, fontWeight: 700, fontSize: 14 }}>{s.pct}%</span>
+            </div>
+            <div style={{ height: 8, background: C.border, borderRadius: 4 }}>
+              <div style={{ height: "100%", width: `${s.pct}%`, background: `linear-gradient(90deg, ${s.color}88, ${s.color})`, borderRadius: 4, transition: "width 1s" }} />
+            </div>
+          </div>
+        ))}
+      </div>
+      <div style={{ marginTop: 24, padding: 16, background: C.card, borderRadius: 14, border: `1px solid ${C.border}` }}>
+        <div style={{ fontSize: 13, color: C.muted, marginBottom: 4 }}>মুঠ পইণ্ট</div>
+        <div style={{ fontSize: 32, fontWeight: 900, color: C.primary }}>1,240 pts</div>
+        <div style={{ fontSize: 12, color: C.green, marginTop: 4 }}>↑ এই সপ্তাহত +320 পইণ্ট</div>
+      </div>
+    </div>
+  );
+}
+
+// ── Main App ─────────────────────────────────────────────────────────────────
+export default function App() {
+  const [tab, setTab] = useState("home");
+  const [videoPlaying, setVideoPlaying] = useState(null);
+
+  const tabs = [
+    { id: "home", icon: "🏠", label: "Home" },
+    { id: "quiz", icon: "📝", label: "Quiz" },
+    { id: "notes", icon: "📄", label: "Notes" },
+    { id: "videos", icon: "🎬", label: "Videos" },
+    { id: "live", icon: "📡", label: "Live" },
+    { id: "ai", icon: "🤖", label: "AI" },
+    { id: "progress", icon: "📊", label: "Progress" },
+    { id: "rank", icon: "🏆", label: "Rank" },
+  ];
+
+  return (
+    <div style={{ background: C.bg, minHeight: "100vh", maxWidth: 430, margin: "0 auto", fontFamily: "'Noto Sans Bengali', 'Segoe UI', sans-serif", color: C.text, display: "flex", flexDirection: "column", position: "relative", overflow: "hidden" }}>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;600;700;900&display=swap');
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        ::-webkit-scrollbar { width: 4px; } ::-webkit-scrollbar-track { background: transparent; } ::-webkit-scrollbar-thumb { background: #334155; border-radius: 2px; }
+        @keyframes bounce { 0%,80%,100%{transform:scale(0)} 40%{transform:scale(1)} }
+        @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.5} }
+        @keyframes fadeIn { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
+        button { font-family: inherit; }
+        input { font-family: inherit; }
+      `}</style>
+
+      {/* Header */}
+      <div style={{ padding: "16px 20px 12px", background: `linear-gradient(180deg, ${C.bg} 0%, transparent 100%)`, position: "sticky", top: 0, zIndex: 10, backdropFilter: "blur(10px)" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <div style={{ width: 38, height: 38, borderRadius: 10, background: `linear-gradient(135deg, ${C.primary}, #ea580c)`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20 }}>🎓</div>
+            <div>
+              <div style={{ fontSize: 16, fontWeight: 900, color: C.text }}>Details Axomi</div>
+              <div style={{ fontSize: 10, color: C.muted }}>SamaVetra Educational</div>
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+            <div style={{ padding: "4px 10px", borderRadius: 20, background: "#14532d", border: `1px solid ${C.green}`, fontSize: 11, color: C.green, fontWeight: 700 }}>🔥 7 Day Streak</div>
+            <div style={{ width: 34, height: 34, borderRadius: "50%", background: `linear-gradient(135deg, ${C.primary}, ${C.accent})`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, fontWeight: 700 }}>A</div>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Content */}
+      <div style={{ flex: 1, overflowY: "auto", paddingBottom: 80 }}>
+
+        {/* HOME */}
+        {tab === "home" && (
+          <div style={{ padding: "0 20px 20px", animation: "fadeIn .3s ease" }}>
+            {/* Hero Banner */}
+            <div style={{ borderRadius: 20, background: `linear-gradient(135deg, ${C.primary}22, ${C.accent}22)`, border: `1px solid ${C.primary}44`, padding: 20, marginBottom: 20, position: "relative", overflow: "hidden" }}>
+              <div style={{ position: "absolute", right: -20, top: -20, width: 100, height: 100, borderRadius: "50%", background: `${C.primary}22`, filter: "blur(20px)" }} />
+              <div style={{ fontSize: 12, color: C.accent, fontWeight: 700, marginBottom: 8 }}>AHSEC / SEBA 2026</div>
+              <h2 style={{ fontSize: 20, fontWeight: 900, color: C.text, lineHeight: 1.3, marginBottom: 8 }}>পৰীক্ষাৰ প্ৰস্তুতি আৰম্ভ কৰক AI-ৰ সহায়ত!</h2>
+              <p style={{ fontSize: 13, color: C.muted, marginBottom: 16 }}>Quiz, Notes, Live Class — সকলো এটা ঠাইত</p>
+              <button onClick={() => setTab("quiz")} style={{ padding: "10px 20px", borderRadius: 10, background: C.primary, border: "none", color: "#fff", fontSize: 14, fontWeight: 700, cursor: "pointer" }}>Quiz দিয়ক →</button>
+            </div>
+
+            {/* Quick Stats */}
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10, marginBottom: 20 }}>
+              {[["1L+", "Subscribers"], ["500+", "Questions"], ["50+", "Videos"]].map(([v, l]) => (
+                <div key={l} style={{ background: C.card, borderRadius: 12, padding: 14, textAlign: "center", border: `1px solid ${C.border}` }}>
+                  <div style={{ fontSize: 18, fontWeight: 900, color: C.primary }}>{v}</div>
+                  <div style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>{l}</div>
+                </div>
+              ))}
+            </div>
+
+            {/* Quick Access */}
+            <h3 style={{ fontSize: 15, fontWeight: 700, color: C.muted, marginBottom: 12, textTransform: "uppercase", letterSpacing: 1 }}>দ্ৰুত প্ৰবেশ</h3>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 24 }}>
+              {[
+                { icon: "📝", label: "MCQ Quiz", sub: "500+ প্ৰশ্ন", tab: "quiz", color: C.primary },
+                { icon: "🤖", label: "AI Teacher", sub: "যিকোনো প্ৰশ্ন সোধক", tab: "ai", color: C.accent },
+                { icon: "📡", label: "Live Class", sub: "আজিৰ ক্লাছ", tab: "live", color: "#22c55e" },
+                { icon: "🏆", label: "Leaderboard", sub: "তোমাৰ Rank চাওক", tab: "rank", color: C.purple },
+              ].map(item => (
+                <button key={item.tab} onClick={() => setTab(item.tab)} style={{ padding: 16, borderRadius: 16, background: C.card, border: `1px solid ${C.border}`, cursor: "pointer", textAlign: "left", transition: "all .2s" }}>
+                  <div style={{ fontSize: 28, marginBottom: 8 }}>{item.icon}</div>
+                  <div style={{ fontSize: 14, fontWeight: 700, color: C.text }}>{item.label}</div>
+                  <div style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>{item.sub}</div>
+                </button>
+              ))}
+            </div>
+
+            {/* Live Now Banner */}
+            <div style={{ borderRadius: 16, background: "#14532d", border: `1px solid ${C.green}`, padding: 16, display: "flex", alignItems: "center", gap: 12 }}>
+              <div style={{ width: 10, height: 10, borderRadius: "50%", background: C.green, animation: "pulse 1.5s infinite" }} />
+              <div>
+                <div style={{ fontSize: 12, color: C.green, fontWeight: 700 }}>LIVE এতিয়া</div>
+                <div style={{ fontSize: 14, color: C.text, fontWeight: 600 }}>HS Chemistry – Organic</div>
+              </div>
+              <button onClick={() => setTab("live")} style={{ marginLeft: "auto", padding: "8px 14px", borderRadius: 8, background: C.green, border: "none", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>যোগ দিয়ক</button>
+            </div>
+          </div>
+        )}
+
+        {/* QUIZ */}
+        {tab === "quiz" && <div style={{ animation: "fadeIn .3s ease" }}><QuizSection /></div>}
+
+        {/* NOTES */}
+        {tab === "notes" && (
+          <div style={{ padding: 20, animation: "fadeIn .3s ease" }}>
+            <h2 style={{ color: C.primary, fontSize: 20, marginBottom: 6 }}>📄 Notes & PDF</h2>
+            <p style={{ color: C.muted, fontSize: 13, marginBottom: 20 }}>বিনামূলীয়া আৰু Premium নোটছ</p>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {NOTES.map(n => (
+                <div key={n.id} style={{ background: C.card, borderRadius: 16, padding: 16, border: `1px solid ${C.border}`, display: "flex", alignItems: "center", gap: 14 }}>
+                  <div style={{ width: 50, height: 60, borderRadius: 10, background: `linear-gradient(135deg, ${C.primary}33, ${C.accent}33)`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24, flexShrink: 0 }}>📄</div>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: C.text, marginBottom: 4 }}>{n.title}</div>
+                    <div style={{ fontSize: 11, color: C.muted, marginBottom: 6 }}>{n.desc}</div>
+                    <div style={{ display: "flex", gap: 8 }}>
+                      <span style={{ fontSize: 11, color: C.accent, background: `${C.accent}22`, padding: "2px 8px", borderRadius: 6 }}>{n.subject}</span>
+                      <span style={{ fontSize: 11, color: C.muted }}>{n.pages} পৃষ্ঠা</span>
+                    </div>
+                  </div>
+                  <button style={{ padding: "8px 12px", borderRadius: 10, background: C.primary, border: "none", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>Download</button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* VIDEOS */}
+        {tab === "videos" && (
+          <div style={{ padding: 20, animation: "fadeIn .3s ease" }}>
+            <h2 style={{ color: C.primary, fontSize: 20, marginBottom: 20 }}>🎬 Video Lessons</h2>
+            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              {VIDEOS.map(v => (
+                <div key={v.id} style={{ background: C.card, borderRadius: 16, overflow: "hidden", border: `1px solid ${C.border}` }}>
+                  <div style={{ height: 140, background: `linear-gradient(135deg, ${C.primary}22, ${C.accentDim})`, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", position: "relative" }}
+                    onClick={() => setVideoPlaying(v.id)}>
+                    <div style={{ fontSize: 50 }}>{v.thumb}</div>
+                    <div style={{ position: "absolute", width: 50, height: 50, borderRadius: "50%", background: "rgba(0,0,0,.6)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20 }}>▶</div>
+                    {videoPlaying === v.id && (
+                      <div style={{ position: "absolute", inset: 0, background: "#000d", display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column", gap: 8 }}>
+                        <div style={{ fontSize: 13, color: C.muted }}>YouTube-ত খোলক</div>
+                        <button onClick={e => { e.stopPropagation(); window.open("https://youtube.com/@DetailsAxomi", "_blank"); }} style={{ padding: "8px 16px", borderRadius: 8, background: "#FF0000", border: "none", color: "#fff", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>▶ YouTube খোলক</button>
+                      </div>
+                    )}
+                  </div>
+                  <div style={{ padding: 14 }}>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: C.text, marginBottom: 6 }}>{v.title}</div>
+                    <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                      <span style={{ fontSize: 11, color: C.accent, background: `${C.accent}22`, padding: "2px 8px", borderRadius: 6 }}>{v.subject}</span>
+                      <span style={{ fontSize: 11, color: C.muted }}>⏱ {v.duration}</span>
+                      <span style={{ fontSize: 11, color: C.muted }}>👁 {v.views}</span>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* LIVE */}
+        {tab === "live" && (
+          <div style={{ padding: 20, animation: "fadeIn .3s ease" }}>
+            <h2 style={{ color: C.primary, fontSize: 20, marginBottom: 6 }}>📡 Live & Paid Classes</h2>
+            <p style={{ color: C.muted, fontSize: 13, marginBottom: 20 }}>আজিৰ আৰু আগন্তুক ক্লাছসমূহ</p>
+            <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              {LIVE_CLASSES.map(lc => (
+                <div key={lc.id} style={{ background: C.card, borderRadius: 16, padding: 18, border: `1px solid ${lc.status === "live" ? C.green : C.border}` }}>
+                  {lc.status === "live" && (
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 10 }}>
+                      <div style={{ width: 8, height: 8, borderRadius: "50%", background: C.green, animation: "pulse 1.5s infinite" }} />
+                      <span style={{ fontSize: 11, color: C.green, fontWeight: 700 }}>LIVE চলি আছে</span>
+                    </div>
+                  )}
+                  <div style={{ fontSize: 15, fontWeight: 700, color: C.text, marginBottom: 6 }}>{lc.title}</div>
+                  <div style={{ fontSize: 12, color: C.muted, marginBottom: 14 }}>🕐 {lc.time}</div>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <span style={{ fontSize: 18, fontWeight: 900, color: lc.price === "FREE" ? C.green : C.primary }}>{lc.price}</span>
+                    <button style={{ padding: "10px 20px", borderRadius: 10, background: lc.status === "live" ? C.green : C.primary, border: "none", color: "#fff", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
+                      {lc.status === "live" ? "এতিয়াই যোগ দিয়ক" : lc.price === "FREE" ? "Register" : "Enroll Now"}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div style={{ marginTop: 20, padding: 16, background: `${C.purple}22`, borderRadius: 16, border: `1px solid ${C.purple}44` }}>
+              <div style={{ fontSize: 14, fontWeight: 700, color: C.purple, marginBottom: 6 }}>💎 Telegram Premium Community</div>
+              <div style={{ fontSize: 13, color: C.muted, marginBottom: 12 }}>Free Notes, Daily Quiz, আৰু Direct Mentorship পাওক</div>
+              <button style={{ padding: "10px 20px", borderRadius: 10, background: C.purple, border: "none", color: "#fff", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>Telegram যোগ দিয়ক</button>
+            </div>
+          </div>
+        )}
+
+        {/* AI */}
+        {tab === "ai" && (
+          <div style={{ height: "calc(100vh - 160px)", display: "flex", flexDirection: "column", animation: "fadeIn .3s ease" }}>
+            <div style={{ padding: "0 20px 12px" }}>
+              <h2 style={{ color: C.primary, fontSize: 20 }}>🤖 AI Teacher</h2>
+              <p style={{ color: C.muted, fontSize: 12, marginTop: 4 }}>Powered by Claude AI — যিকোনো প্ৰশ্নৰ উত্তৰ পাওক</p>
+            </div>
+            <div style={{ flex: 1, overflow: "hidden" }}><AIChatbot /></div>
+          </div>
+        )}
+
+        {/* PROGRESS */}
+        {tab === "progress" && <div style={{ animation: "fadeIn .3s ease" }}><ProgressSection /></div>}
+
+        {/* LEADERBOARD */}
+        {tab === "rank" && (
+          <div style={{ padding: 20, animation: "fadeIn .3s ease" }}>
+            <h2 style={{ color: C.primary, fontSize: 20, marginBottom: 6 }}>🏆 Leaderboard</h2>
+            <p style={{ color: C.muted, fontSize: 13, marginBottom: 20 }}>এই সপ্তাহৰ শীৰ্ষ শিক্ষাৰ্থীসকল</p>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {LEADERBOARD.map((u, i) => (
+                <div key={u.rank} style={{ background: i < 3 ? `linear-gradient(135deg, ${C.card}, ${i === 0 ? "#78350f" : i === 1 ? "#1e3a5f" : "#1e1e3a"})` : C.card, borderRadius: 14, padding: "14px 16px", border: `1px solid ${i === 0 ? "#f59e0b44" : i === 1 ? "#94a3b844" : i === 2 ? "#a855f744" : C.border}`, display: "flex", alignItems: "center", gap: 14 }}>
+                  <div style={{ fontSize: 20, width: 30, textAlign: "center" }}>{u.badge}</div>
+                  <div style={{ width: 40, height: 40, borderRadius: "50%", background: `linear-gradient(135deg, ${C.primary}, ${C.accent})`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16, fontWeight: 900 }}>{u.avatar}</div>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: 15, fontWeight: 700, color: C.text }}>{u.name}</div>
+                    <div style={{ fontSize: 12, color: C.muted }}>#{u.rank} স্থান</div>
+                  </div>
+                  <div style={{ fontSize: 16, fontWeight: 900, color: i === 0 ? "#f59e0b" : i === 1 ? "#94a3b8" : i === 2 ? "#a855f7" : C.muted }}>{u.points.toLocaleString()}</div>
+                </div>
+              ))}
+            </div>
+            <div style={{ marginTop: 20, padding: 16, background: `${C.primary}22`, borderRadius: 14, border: `1px solid ${C.primary}44`, textAlign: "center" }}>
+              <div style={{ fontSize: 13, color: C.muted }}>তোমাৰ বৰ্তমান Rank</div>
+              <div style={{ fontSize: 28, fontWeight: 900, color: C.primary, marginTop: 4 }}>#12</div>
+              <div style={{ fontSize: 12, color: C.muted, marginTop: 4 }}>1,240 পইণ্ট · শীৰ্ষ 10 ত আহিবলৈ 510 পইণ্ট লাগিব</div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Bottom Navigation */}
+      <div style={{ position: "fixed", bottom: 0, left: "50%", transform: "translateX(-50%)", width: "100%", maxWidth: 430, background: `${C.card}ee`, backdropFilter: "blur(20px)", borderTop: `1px solid ${C.border}`, padding: "8px 4px 12px", display: "flex", justifyContent: "space-around", zIndex: 20 }}>
+        {tabs.map(t => (
+          <button key={t.id} onClick={() => setTab(t.id)} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3, padding: "4px 6px", borderRadius: 10, border: "none", background: tab === t.id ? `${C.primary}22` : "transparent", cursor: "pointer", minWidth: 40 }}>
+            <span style={{ fontSize: 18 }}>{t.icon}</span>
+            <span style={{ fontSize: 9, color: tab === t.id ? C.primary : C.muted, fontWeight: tab === t.id ? 700 : 400, transition: "color .2s" }}>{t.label}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+ লাগিব</div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Bottom Navigation */}
+      <div style={{ position: "fixed", bottom: 0, left: "50%", transform: "translateX(-50%)", width: "100%", maxWidth: 430, background: `${C.card}ee`, backdropFilter: "blur(20px)", borderTop: `1px solid ${C.border}`, padding: "8px 4px 12px", display: "flex", justifyContent: "space-around", zIndex: 20 }}>
+        {tabs.map(t => (
+          <button key={t.id} onClick={() => setTab(t.id)} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3, padding: "4px 6px", borderRadius: 10, border: "none", background: tab === t.id ? `${C.primary}22` : "transparent", cursor: "pointer", minWidth: 40 }}>
+            <span style={{ fontSize: 18 }}>{t.icon}</span>
+            <span style={{ fontSize: 9, color: tab === t.id ? C.primary : C.muted, fontWeight: tab === t.id ? 700 : 400, transition: "color .2s" }}>{t.label}</span>
+          </button>
+        ))}
+      </
